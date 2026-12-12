@@ -1,1 +1,1 @@
-export { Register as default } from '../../features/screens';
+export { RegisterScreen as default } from '../../features/auth/AuthScreens';
