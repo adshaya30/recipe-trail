@@ -6,7 +6,8 @@ import { Button, Brand, Empty, ErrorState, FavouriteButton, LoadingState, Notice
 import { Page } from '../components/Page';
 import { MealImage } from '../components/MealImage';
 import { ingredientNumbers, MealSummary, recipeCategories, useGetMealByIdQuery, useGetMealsByCategoryQuery, useSearchMealsQuery } from '../services/mealApi';
-import { colors, radii, spacing, type } from '../theme/tokens';
+import { type Palette, radii, spacing, type } from '../theme/tokens';
+import { useThemeStyles } from '../theme/ThemeProvider';
 import { clearAccessToken } from './auth/sessionStorage';
 import { sessionEnded } from './auth/sessionSlice';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
@@ -16,6 +17,7 @@ import { defaultHomeCategoryChanged, HomeCategory, loadUserData, recipeViewed, s
 import { filterMealsByCategory } from './search/filterMeals';
 
 export function Home() {
+  const { colors, mode, toggle, styles: s } = useThemeStyles(createStyles);
   const dispatch = useAppDispatch();
   const [searchText, setSearchText] = useState('');
   const [debouncedText, setDebouncedText] = useState('');
@@ -78,7 +80,9 @@ export function Home() {
           <Text style={s.kicker}>YOUR NEXT FAVOURITE</Text>
           <Text style={s.title}>Explore recipes</Text>
         </View>
-        <View style={s.avatar}><Feather name="sun" size={21} color={colors.primary} /></View>
+        <Pressable accessibilityRole="switch" accessibilityLabel="Dark mode" accessibilityState={{ checked: mode === 'dark' }} onPress={toggle} style={s.avatar}>
+          <Feather name={mode === 'dark' ? 'moon' : 'sun'} size={21} color={colors.primary} />
+        </Pressable>
       </View>
       <View style={s.search}>
         <Feather name="search" size={19} color={colors.muted} />
@@ -90,15 +94,14 @@ export function Home() {
         {(['All', ...recipeCategories] as const).map((item) => {
           const selected = item === selectedCategory;
           return (
-            <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setCategorySelection({ userId: userData.userId, category: item })} style={[s.chip, selected && s.chipSelected]}>
-              <Text style={[s.chipText, selected && s.chipTextSelected]}>{item}</Text>
+            <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setCategorySelection({ userId: userData.userId, category: item })} style={[s.chip, s.homeChip, selected && s.chipSelected]}>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[s.chipText, selected && s.chipTextSelected]}>{item}</Text>
             </Pressable>
           );
         })}
       </View>
       <View style={s.section}>
         <Text style={s.sectionTitle}>A little inspiration</Text>
-        <Text style={s.smallMuted}>FROM THEMEALDB</Text>
       </View>
       {isLoading ? (
         <LoadingState message="Finding something delicious…" />
@@ -127,12 +130,12 @@ export function Home() {
 }
 
 export function Details() {
+  const { styles: s } = useThemeStyles(createStyles);
   const { mealId } = useLocalSearchParams<{ mealId: string }>();
   const query = useGetMealByIdQuery(mealId);
   const dispatch = useAppDispatch();
   const favourites = useAppSelector((state) => state.favourites);
   const userData = useAppSelector((state) => state.userData);
-  const [shoppingFeedback, setShoppingFeedback] = useState('');
 
   useEffect(() => {
     const meal = query.data;
@@ -194,29 +197,29 @@ export function Details() {
   const isInShoppingList = userData.shoppingGroups.some((group) => group.mealId === meal.idMeal);
 
   function handleAddIngredients() {
-    if (userData.status !== 'ready') return;
-    const recipe = meal;
-    if (!recipe) return;
-    if (isInShoppingList) {
-      setShoppingFeedback('This recipe is already on your Shopping List. Checked items were kept.');
-      return;
+    if (userData.status !== 'ready' || !meal) return;
+    if (!isInShoppingList) {
+      if (!ingredients.length) return;
+      dispatch(shoppingRecipeAdded({
+        mealId: meal.idMeal,
+        recipeName: meal.strMeal,
+        items: ingredients.map(({ ingredient, quantity }, index) => ({
+          id: `${meal.idMeal}-${index + 1}`,
+          ingredient,
+          quantity,
+          checked: false,
+        })),
+      }));
     }
-    dispatch(shoppingRecipeAdded({
-      mealId: recipe.idMeal,
-      recipeName: recipe.strMeal,
-      items: ingredients.map(({ ingredient, quantity }, index) => ({
-        id: `${recipe.idMeal}-${index + 1}`,
-        ingredient,
-        quantity,
-        checked: false,
-      })),
-    }));
-    setShoppingFeedback('Ingredients added to your Shopping List.');
+    router.navigate('/(tabs)/shopping-list');
   }
 
   return (
     <Page>
-      <BackButton />
+      <View style={s.detailsHeader}>
+        <BackButton />
+        <FavouriteButton active={isFavourite} disabled={favourites.status !== 'ready'} onPress={() => dispatch(favouriteToggled(favouriteRecipe))}/>
+      </View>
       <MealImage uri={meal.strMealThumb} variant="detail" label={meal.strMeal} />
       <Text style={s.category}>{meal.strCategory?.trim() || 'Uncategorized'}</Text>
       <Text style={s.title}>{meal.strMeal}</Text>
@@ -229,12 +232,8 @@ export function Details() {
           </View>
         )) : <Text style={s.muted}>No ingredients listed for this recipe.</Text>}
       </View>
-      <Text style={s.sectionTitle}>Instructions</Text>
-      <Text style={s.instructions}>{meal.strInstructions?.trim() || 'No written instructions are available for this recipe.'}</Text>
-      <FavouriteButton active={isFavourite} disabled={favourites.status !== 'ready'} onPress={() => dispatch(favouriteToggled(favouriteRecipe))}/>
-      <Button title={isInShoppingList ? 'Already in shopping list' : 'Add ingredients to list'} icon="shopping-bag" disabled={userData.status !== 'ready' || (!ingredients.length && !isInShoppingList)} onPress={handleAddIngredients}/>
-      {shoppingFeedback ? <Notice>{shoppingFeedback}</Notice> : null}
-      <Button title="Start cooking" icon="play" disabled={false} onPress={() => router.push({ pathname: '/(tabs)/(home)/cook/[mealId]', params: { mealId: meal.idMeal } })}/>
+      <Button title="Start cooking" icon="play" disabled={!meal.strInstructions?.trim()} onPress={() => router.push({ pathname: '/(tabs)/(home)/cook/[mealId]', params: { mealId: meal.idMeal } })}/>
+      <Button title={isInShoppingList ? 'View shopping list' : 'Add ingredients to list'} icon="shopping-bag" disabled={userData.status !== 'ready' || (!ingredients.length && !isInShoppingList)} onPress={handleAddIngredients}/>
       {favourites.persistenceError ? <Notice>Favourites could not be saved on this device. Try again from the Favourites tab.</Notice> : null}
       {userData.status !== 'ready' ? <Notice>Your personal list is still loading. Actions are available when it is ready.</Notice> : null}
     </Page>
@@ -242,6 +241,7 @@ export function Details() {
 }
 
 function BackButton() {
+  const { colors, styles: s } = useThemeStyles(createStyles);
   return (
     <Pressable accessibilityRole="button" onPress={() => router.back()} style={s.back}>
       <Feather name="arrow-left" size={20} color={colors.text} />
@@ -251,6 +251,7 @@ function BackButton() {
 }
 
 export function Favourites() {
+  const { colors, styles: s } = useThemeStyles(createStyles);
   const dispatch = useAppDispatch();
   const userId = useAppSelector((state) => state.session.user?.id ?? null);
   const favourites = useAppSelector((state) => state.favourites);
@@ -295,6 +296,7 @@ export function Favourites() {
   );
 }
 export function Shopping() {
+  const { colors, styles: s } = useThemeStyles(createStyles);
   const dispatch = useAppDispatch();
   const userId = useAppSelector((state) => state.session.user?.id ?? null);
   const userData = useAppSelector((state) => state.userData);
@@ -319,7 +321,7 @@ export function Shopping() {
           </View>
           {group.items.map((item) => (
             <Pressable key={item.id} accessibilityRole="checkbox" accessibilityState={{ checked: item.checked }} onPress={() => dispatch(shoppingItemToggled({ mealId: group.mealId, itemId: item.id }))} style={s.shoppingRow}>
-              <View style={[s.checkbox, item.checked && s.checkboxChecked]}>{item.checked ? <Feather name="check" size={17} color={colors.surface}/> : null}</View>
+              <View style={[s.checkbox, item.checked && s.checkboxChecked]}>{item.checked ? <Feather name="check" size={17} color={colors.onPrimary}/> : null}</View>
               <View style={s.shoppingCopy}>
                 <Text style={[s.shoppingIngredient, item.checked && s.shoppingChecked]}>{item.ingredient}</Text>
                 {item.quantity ? <Text style={[s.shoppingQuantity, item.checked && s.shoppingChecked]}>{item.quantity}</Text> : null}
@@ -332,6 +334,7 @@ export function Shopping() {
   );
 }
 export function Profile() {
+  const { colors, styles: s } = useThemeStyles(createStyles);
   const dispatch = useAppDispatch();
   const user = useAppSelector((state) => state.session.user);
   const [signingOut, setSigningOut] = useState(false);
@@ -388,6 +391,7 @@ export function Profile() {
 }
 
 function RecentRecipeRow({ meal }: { meal: MealSummary }) {
+  const { colors, styles: s } = useThemeStyles(createStyles);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Open ${meal.strMeal}`} onPress={() => router.push({ pathname: '/(tabs)/(home)/recipe/[mealId]', params: { mealId: meal.idMeal } })} style={s.recentRow}>
       <MealImage uri={meal.strMealThumb} variant="small" label={meal.strMeal}/>
@@ -396,11 +400,11 @@ function RecentRecipeRow({ meal }: { meal: MealSummary }) {
     </Pressable>
   );
 }
-const s = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   intro:{gap:spacing.md,paddingTop:spacing.xl,marginBottom:spacing.md}, kicker:{color:colors.primary,fontSize:type.caption,fontWeight:'800',letterSpacing:1.3}, display:{color:colors.text,fontSize:type.display,fontWeight:'700',fontFamily:'serif'}, title:{color:colors.text,fontSize:type.title,fontWeight:'700',fontFamily:'serif'}, muted:{color:colors.muted,fontSize:type.body,lineHeight:24}, instructions:{color:colors.text,fontSize:type.body,lineHeight:26},
   registerLink:{minHeight:48,justifyContent:'center'}, link:{minHeight:52,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:4}, linkText:{color:colors.text,textAlign:'center',paddingVertical:12}, strong:{color:colors.primary,fontWeight:'800'}, preview:{marginTop:8,padding:spacing.md,backgroundColor:colors.surface,borderColor:colors.border,borderWidth:1,borderRadius:18,gap:8}, previewLabel:{color:colors.selectedText,fontSize:type.caption,fontWeight:'800',letterSpacing:1}, previewButton:{minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,borderRadius:12,backgroundColor:colors.selected}, smallMuted:{color:colors.muted,fontSize:type.caption,lineHeight:18},
   homeHead:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginTop:spacing.md}, avatar:{width:48,height:48,borderRadius:radii.pill,backgroundColor:colors.selected,alignItems:'center',justifyContent:'center'}, search:{minHeight:54,flexDirection:'row',alignItems:'center',gap:8,borderColor:colors.border,borderWidth:1,borderRadius:radii.md,backgroundColor:colors.surface,paddingHorizontal:spacing.md}, searchInput:{color:colors.text,fontSize:type.small,flex:1,minHeight:50},
-  chips:{flexDirection:'row',gap:8,flexWrap:'wrap'}, chip:{minHeight:48,justifyContent:'center',paddingHorizontal:spacing.md,borderRadius:radii.pill,borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface}, chipSelected:{backgroundColor:colors.selected,borderColor:colors.selected}, chipText:{color:colors.text,fontSize:type.small,fontWeight:'700'}, chipTextSelected:{color:colors.selectedText}, clearSearch:{minHeight:48,flexDirection:'row',alignItems:'center',gap:spacing.xs,alignSelf:'flex-start',paddingHorizontal:spacing.xs}, clearSearchText:{color:colors.primary,fontSize:type.small,fontWeight:'700'}, noResults:{flex:1,justifyContent:'center',alignItems:'center'}, clearButton:{minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:spacing.sm,paddingHorizontal:spacing.md}, clearButtonText:{color:colors.primary,fontSize:type.body,fontWeight:'800'}, storageWarning:{gap:spacing.sm,padding:spacing.md,backgroundColor:'#F7E8E1',borderRadius:radii.md}, warningText:{color:colors.primary,fontSize:type.small,lineHeight:20}, section:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginTop:spacing.sm}, sectionTitle:{color:colors.text,fontSize:type.subtitle,fontWeight:'700',fontFamily:'serif'},
+  chips:{flexDirection:'row',gap:6}, homeChip:{flex:1,minWidth:0,alignItems:'center',paddingHorizontal:2}, chip:{minHeight:48,justifyContent:'center',paddingHorizontal:10,borderRadius:radii.pill,borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface}, chipSelected:{backgroundColor:colors.selected,borderColor:colors.selected}, chipText:{color:colors.text,fontSize:type.caption,fontWeight:'700'}, chipTextSelected:{color:colors.selectedText}, clearSearch:{minHeight:48,flexDirection:'row',alignItems:'center',gap:spacing.xs,alignSelf:'flex-start',paddingHorizontal:spacing.xs}, clearSearchText:{color:colors.primary,fontSize:type.small,fontWeight:'700'}, noResults:{flex:1,justifyContent:'center',alignItems:'center'}, clearButton:{minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:spacing.sm,paddingHorizontal:spacing.md}, clearButtonText:{color:colors.primary,fontSize:type.body,fontWeight:'800'}, storageWarning:{gap:spacing.sm,padding:spacing.md,backgroundColor:colors.warning,borderRadius:radii.md}, warningText:{color:colors.primary,fontSize:type.small,lineHeight:20}, section:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginTop:spacing.sm}, sectionTitle:{color:colors.text,fontSize:type.subtitle,fontWeight:'700',fontFamily:'serif'},
   preferenceChips:{flexDirection:'row',gap:8,flexWrap:'wrap'},recentRow:{minHeight:84,flexDirection:'row',alignItems:'center',gap:spacing.md,padding:spacing.sm,borderWidth:1,borderColor:colors.border,borderRadius:radii.md,backgroundColor:colors.surface},recentCopy:{flex:1,gap:4},recentTitle:{color:colors.text,fontSize:type.body,fontWeight:'700'},
-  category:{alignSelf:'flex-start',color:colors.selectedText,backgroundColor:colors.selected,overflow:'hidden',paddingHorizontal:12,paddingVertical:6,borderRadius:radii.pill,fontSize:type.caption,fontWeight:'700'}, back:{minHeight:48,flexDirection:'row',alignItems:'center',gap:8}, backText:{color:colors.text,fontWeight:'700',fontSize:type.body}, ingredients:{backgroundColor:colors.surface,padding:spacing.md,borderColor:colors.border,borderWidth:1,borderRadius:radii.md,gap:spacing.md}, ingredient:{flexDirection:'row',alignItems:'center',gap:spacing.md,minHeight:32}, ingredientText:{color:colors.text,fontSize:type.body,fontWeight:'700'}, dot:{width:9,height:9,borderRadius:radii.pill,backgroundColor:colors.primary},shoppingGroup:{padding:spacing.md,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,borderRadius:radii.lg,gap:spacing.xs},groupHeading:{minHeight:52,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:spacing.sm},groupTitle:{flex:1,color:colors.text,fontSize:type.subtitle,fontFamily:'serif',fontWeight:'700'},removeGroup:{width:48,height:48,alignItems:'center',justifyContent:'center'},shoppingRow:{minHeight:60,flexDirection:'row',alignItems:'center',gap:spacing.md},checkbox:{width:26,height:26,borderWidth:1.5,borderColor:colors.border,borderRadius:7,alignItems:'center',justifyContent:'center'},checkboxChecked:{backgroundColor:colors.primary,borderColor:colors.primary},shoppingCopy:{flex:1,gap:2},shoppingIngredient:{color:colors.text,fontSize:type.body,fontWeight:'700'},shoppingQuantity:{color:colors.muted,fontSize:type.small},shoppingChecked:{color:colors.muted,textDecorationLine:'line-through'},account:{flexDirection:'row',alignItems:'center',gap:spacing.md,padding:spacing.md,backgroundColor:colors.surface,borderColor:colors.border,borderWidth:1,borderRadius:radii.lg},profileCard:{alignItems:'center',padding:spacing.lg,backgroundColor:colors.surface,borderRadius:radii.lg,borderWidth:1,borderColor:colors.border,gap:spacing.sm},profileAvatar:{width:84,height:84,borderRadius:radii.pill,alignItems:'center',justifyContent:'center',backgroundColor:colors.selected,marginBottom:spacing.xs},profileInitials:{color:colors.selectedText,fontSize:27,fontWeight:'800'},profileName:{color:colors.text,fontFamily:'serif',fontSize:type.title,fontWeight:'700',textAlign:'center'},profileUsername:{color:colors.selectedText,fontSize:type.small,fontWeight:'700'},emailRow:{flexDirection:'row',alignItems:'center',gap:spacing.sm,marginTop:spacing.xs},profileEmail:{color:colors.muted,fontSize:type.small},preferenceCard:{flexDirection:'row',alignItems:'center',gap:spacing.md,padding:spacing.md,backgroundColor:colors.surface,borderRadius:radii.md,borderWidth:1,borderColor:colors.border},preferenceIcon:{width:44,height:44,borderRadius:radii.pill,alignItems:'center',justifyContent:'center',backgroundColor:colors.selected},preferenceCopy:{flex:1,gap:3},preferenceTitle:{color:colors.text,fontWeight:'700',fontSize:type.body},signOutError:{color:colors.primary,fontSize:type.small,lineHeight:20}
+  detailsHeader:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}, category:{alignSelf:'flex-start',color:colors.selectedText,backgroundColor:colors.selected,overflow:'hidden',paddingHorizontal:12,paddingVertical:6,borderRadius:radii.pill,fontSize:type.caption,fontWeight:'700'}, back:{minHeight:48,flexDirection:'row',alignItems:'center',gap:8}, backText:{color:colors.text,fontWeight:'700',fontSize:type.body}, ingredients:{backgroundColor:colors.surface,padding:spacing.md,borderColor:colors.border,borderWidth:1,borderRadius:radii.md,gap:spacing.md}, ingredient:{flexDirection:'row',alignItems:'center',gap:spacing.md,minHeight:32}, ingredientText:{color:colors.text,fontSize:type.body,fontWeight:'700'}, dot:{width:9,height:9,borderRadius:radii.pill,backgroundColor:colors.primary},shoppingGroup:{padding:spacing.md,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,borderRadius:radii.lg,gap:spacing.xs},groupHeading:{minHeight:52,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:spacing.sm},groupTitle:{flex:1,color:colors.text,fontSize:type.subtitle,fontFamily:'serif',fontWeight:'700'},removeGroup:{width:48,height:48,alignItems:'center',justifyContent:'center'},shoppingRow:{minHeight:60,flexDirection:'row',alignItems:'center',gap:spacing.md},checkbox:{width:26,height:26,borderWidth:1.5,borderColor:colors.border,borderRadius:7,alignItems:'center',justifyContent:'center'},checkboxChecked:{backgroundColor:colors.primary,borderColor:colors.primary},shoppingCopy:{flex:1,gap:2},shoppingIngredient:{color:colors.text,fontSize:type.body,fontWeight:'700'},shoppingQuantity:{color:colors.muted,fontSize:type.small},shoppingChecked:{color:colors.muted,textDecorationLine:'line-through'},account:{flexDirection:'row',alignItems:'center',gap:spacing.md,padding:spacing.md,backgroundColor:colors.surface,borderColor:colors.border,borderWidth:1,borderRadius:radii.lg},profileCard:{alignItems:'center',padding:spacing.lg,backgroundColor:colors.surface,borderRadius:radii.lg,borderWidth:1,borderColor:colors.border,gap:spacing.sm},profileAvatar:{width:84,height:84,borderRadius:radii.pill,alignItems:'center',justifyContent:'center',backgroundColor:colors.selected,marginBottom:spacing.xs},profileInitials:{color:colors.selectedText,fontSize:27,fontWeight:'800'},profileName:{color:colors.text,fontFamily:'serif',fontSize:type.title,fontWeight:'700',textAlign:'center'},profileUsername:{color:colors.selectedText,fontSize:type.small,fontWeight:'700'},emailRow:{flexDirection:'row',alignItems:'center',gap:spacing.sm,marginTop:spacing.xs},profileEmail:{color:colors.muted,fontSize:type.small},preferenceCard:{flexDirection:'row',alignItems:'center',gap:spacing.md,padding:spacing.md,backgroundColor:colors.surface,borderRadius:radii.md,borderWidth:1,borderColor:colors.border},preferenceIcon:{width:44,height:44,borderRadius:radii.pill,alignItems:'center',justifyContent:'center',backgroundColor:colors.selected},preferenceCopy:{flex:1,gap:3},preferenceTitle:{color:colors.text,fontWeight:'700',fontSize:type.body},signOutError:{color:colors.primary,fontSize:type.small,lineHeight:20}
 });
