@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { KeyboardTypeOptions, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Button, Notice } from '../../components/Shared';
+import { Button } from '../../components/Shared';
 import { AnimatedRecipeLogo } from '../../components/AnimatedRecipeLogo';
 import { Page } from '../../components/Page';
 import { AuthRequestError, loginWithCredentials, registerDemoAccount } from './authService';
@@ -11,7 +11,8 @@ import { saveAccessToken } from './sessionStorage';
 import { sessionStarted } from './sessionSlice';
 import { RegistrationErrors, RegistrationValues, validateRegistration } from './registrationValidation';
 import { useAppDispatch } from '../../store/hooks';
-import { colors, radii, spacing, type } from '../../theme/tokens';
+import { type Palette, radii, spacing, type } from '../../theme/tokens';
+import { useThemeStyles } from '../../theme/ThemeProvider';
 
 type AuthFieldProps = {
   label: string;
@@ -26,6 +27,7 @@ type AuthFieldProps = {
 };
 
 function AuthField({ label, value, placeholder, error, onChangeText, keyboardType, autoCapitalize = 'none', secureTextEntry, trailing }: AuthFieldProps) {
+  const { colors, styles } = useThemeStyles(createStyles);
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
@@ -49,8 +51,8 @@ function AuthField({ label, value, placeholder, error, onChangeText, keyboardTyp
 }
 
 export function SignInScreen() {
+  const { colors, styles } = useThemeStyles(createStyles);
   const dispatch = useAppDispatch();
-  const { registered } = useLocalSearchParams<{ registered?: string }>();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -80,7 +82,7 @@ export function SignInScreen() {
       router.replace('/(tabs)/(home)');
     } catch (error) {
       if (error instanceof AuthRequestError && (error.status === 400 || error.status === 401)) {
-        setRequestError('That username and password do not match. Try an existing DummyJSON demo account.');
+        setRequestError('That username and password do not match.');
       } else if (error instanceof AuthRequestError && error.status !== null) {
         setRequestError('The sign-in service returned an error. Please try again in a moment.');
       } else {
@@ -94,24 +96,10 @@ export function SignInScreen() {
   return (
     <Page>
       <AnimatedRecipeLogo />
-      <View style={styles.hero}>
-        <View style={styles.heroArt}>
-          <View style={styles.heroSun} />
-          <View style={styles.heroDish}><Feather name="coffee" size={38} color={colors.primary} /></View>
-          <View style={styles.heroLeaf}><Feather name="feather" size={22} color={colors.selectedText} /></View>
-        </View>
-        <Text style={styles.heroCaption}>A LITTLE INSPIRATION FOR EVERYDAY COOKING</Text>
-      </View>
       <View style={styles.heading}>
         <Text style={styles.title}>Welcome back</Text>
         <Text style={styles.subtitle}>Sign in to pick up your cooking trail.</Text>
       </View>
-      {registered === '1' ? (
-        <View style={styles.registrationNotice}>
-          <Feather name="check-circle" size={19} color={colors.selectedText} />
-          <Text style={styles.registrationText}>Demo registration complete. To sign in, use an existing DummyJSON demo account; the new details do not create working sign-in credentials.</Text>
-        </View>
-      ) : null}
       <AuthField
         label="Username"
         value={username}
@@ -141,7 +129,6 @@ export function SignInScreen() {
           <Feather name="arrow-right" size={16} color={colors.primary} />
         </Pressable>
       </View>
-      <Notice>Use an existing DummyJSON demo account. Registration is a simulation.</Notice>
     </Page>
   );
 }
@@ -149,6 +136,7 @@ export function SignInScreen() {
 const blankRegister: RegistrationValues = { fullName: '', username: '', email: '', password: '', confirmPassword: '' };
 
 export function RegisterScreen() {
+  const { colors, styles } = useThemeStyles(createStyles);
   const [values, setValues] = useState(blankRegister);
   const [errors, setErrors] = useState<RegistrationErrors>({});
   const [showPassword, setShowPassword] = useState(false);
@@ -172,7 +160,7 @@ export function RegisterScreen() {
     try {
       await registerDemoAccount(values);
       setValues(blankRegister);
-      router.replace({ pathname: '/(auth)', params: { registered: '1' } });
+      router.replace('/(auth)');
     } catch {
       setRequestError('We could not reach the registration service. Check your connection and try again.');
     } finally {
@@ -188,35 +176,29 @@ export function RegisterScreen() {
 
   return (
     <Page>
-      <View style={styles.registerTop}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.backLink}>
-          <Feather name="arrow-left" size={18} color={colors.primary} /><Text style={styles.textLink}>Sign in</Text>
-        </Pressable>
-      </View>
       <AnimatedRecipeLogo />
       <View style={styles.heading}>
         <Text style={styles.title}>Create your account</Text>
         <Text style={styles.subtitle}>Start building a collection of meals you love.</Text>
       </View>
-      <AuthField label="Full name" value={values.fullName} placeholder="Enter your full name" error={errors.fullName} autoCapitalize="words" onChangeText={(value) => update('fullName', value)} />
+      <AuthField label="Full name" value={values.fullName} placeholder="Adshaya" error={errors.fullName} autoCapitalize="words" onChangeText={(value) => update('fullName', value)} />
       <AuthField label="Username" value={values.username} placeholder="Choose a username" error={errors.username} onChangeText={(value) => update('username', value)} />
       <AuthField label="Email" value={values.email} placeholder="you@example.com" keyboardType="email-address" error={errors.email} onChangeText={(value) => update('email', value)} />
       <AuthField label="Password" value={values.password} placeholder="Create a password" error={errors.password} secureTextEntry={!showPassword} onChangeText={(value) => update('password', value)} trailing={passwordToggle(showPassword, () => setShowPassword((visible) => !visible), 'password')} />
       <AuthField label="Confirm password" value={values.confirmPassword} placeholder="Enter your password again" error={errors.confirmPassword} secureTextEntry={!showConfirmPassword} onChangeText={(value) => update('confirmPassword', value)} trailing={passwordToggle(showConfirmPassword, () => setShowConfirmPassword((visible) => !visible), 'password')} />
       {requestError ? <Text accessibilityRole="alert" style={styles.requestError}>{requestError}</Text> : null}
       <Button title={submitting ? 'Creating account…' : 'Create account'} icon="arrow-right" disabled={submitting} loading={submitting} onPress={() => { void handleSubmit(); }} />
-      <Text style={styles.disclaimer}>This demo submits a simulated registration. Sign in with an existing DummyJSON demo account afterward.</Text>
+      <View style={styles.accountLink}>
+        <Text style={styles.accountText}>Already have an account?</Text>
+        <Pressable accessibilityRole="link" onPress={() => router.replace('/(auth)')} style={styles.textLinkButton}>
+          <Text style={styles.textLink}>Sign in</Text>
+        </Pressable>
+      </View>
     </Page>
   );
 }
 
-const styles = StyleSheet.create({
-  hero: { minHeight: 178, borderRadius: radii.lg, backgroundColor: colors.selected, padding: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.md, overflow: 'hidden' },
-  heroArt: { width: 118, height: 132, alignItems: 'center', justifyContent: 'center' },
-  heroSun: { position: 'absolute', top: 8, right: 5, width: 94, height: 94, borderRadius: radii.pill, backgroundColor: colors.accent },
-  heroDish: { width: 72, height: 72, borderRadius: radii.pill, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
-  heroLeaf: { position: 'absolute', bottom: 10, left: 8, width: 40, height: 40, borderRadius: radii.pill, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  heroCaption: { flex: 1, color: colors.selectedText, fontSize: type.small, lineHeight: 20, letterSpacing: 1.1, fontWeight: '800' },
+const createStyles = (colors: Palette) => StyleSheet.create({
   heading: { gap: spacing.xs, marginTop: spacing.xs, marginBottom: spacing.xs },
   title: { color: colors.text, fontFamily: 'serif', fontSize: type.display, fontWeight: '700', lineHeight: 42 },
   subtitle: { color: colors.muted, fontSize: type.body, lineHeight: 23 },
@@ -227,14 +209,9 @@ const styles = StyleSheet.create({
   input: { flex: 1, minHeight: 52, paddingVertical: spacing.sm, paddingRight: spacing.sm, color: colors.text, fontSize: type.body },
   visibilityButton: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   fieldError: { color: colors.primary, fontSize: type.caption, lineHeight: 18 },
-  requestError: { color: colors.primary, backgroundColor: '#F7E8E1', borderRadius: radii.sm, padding: spacing.md, lineHeight: 21, fontSize: type.small },
-  registrationNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, backgroundColor: colors.selected, borderRadius: radii.md, padding: spacing.md },
-  registrationText: { flex: 1, color: colors.selectedText, fontSize: type.small, lineHeight: 20 },
+  requestError: { color: colors.primary, backgroundColor: colors.warning, borderRadius: radii.sm, padding: spacing.md, lineHeight: 21, fontSize: type.small },
   accountLink: { minHeight: 52, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: spacing.xs, flexWrap: 'wrap' },
   accountText: { color: colors.muted, fontSize: type.small },
   textLinkButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: spacing.xs },
   textLink: { color: colors.primary, fontWeight: '800', fontSize: type.small },
-  registerTop: { minHeight: 48, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center' },
-  backLink: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: spacing.xs },
-  disclaimer: { color: colors.muted, textAlign: 'center', fontSize: type.caption, lineHeight: 18, paddingHorizontal: spacing.sm },
 });
