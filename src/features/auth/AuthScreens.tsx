@@ -3,11 +3,13 @@ import type { ReactNode } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { KeyboardTypeOptions, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Brand, Button, Notice } from '../../components/Shared';
+import { Button, Notice } from '../../components/Shared';
+import { AnimatedRecipeLogo } from '../../components/AnimatedRecipeLogo';
 import { Page } from '../../components/Page';
 import { AuthRequestError, loginWithCredentials, registerDemoAccount } from './authService';
 import { saveAccessToken } from './sessionStorage';
 import { sessionStarted } from './sessionSlice';
+import { RegistrationErrors, RegistrationValues, validateRegistration } from './registrationValidation';
 import { useAppDispatch } from '../../store/hooks';
 import { colors, radii, spacing, type } from '../../theme/tokens';
 
@@ -91,7 +93,7 @@ export function SignInScreen() {
 
   return (
     <Page>
-      <View style={styles.brand}><Brand /></View>
+      <AnimatedRecipeLogo />
       <View style={styles.hero}>
         <View style={styles.heroArt}>
           <View style={styles.heroSun} />
@@ -144,33 +146,24 @@ export function SignInScreen() {
   );
 }
 
-type RegisterValues = { fullName: string; username: string; email: string; password: string; confirmPassword: string };
-type RegisterErrors = Partial<Record<keyof RegisterValues, string>>;
-const blankRegister: RegisterValues = { fullName: '', username: '', email: '', password: '', confirmPassword: '' };
+const blankRegister: RegistrationValues = { fullName: '', username: '', email: '', password: '', confirmPassword: '' };
 
 export function RegisterScreen() {
   const [values, setValues] = useState(blankRegister);
-  const [errors, setErrors] = useState<RegisterErrors>({});
+  const [errors, setErrors] = useState<RegistrationErrors>({});
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [requestError, setRequestError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  function update(field: keyof RegisterValues, value: string) {
+  function update(field: keyof RegistrationValues, value: string) {
     setValues((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, [field]: undefined, ...(field === 'password' ? { confirmPassword: undefined } : {}) }));
     setRequestError('');
   }
 
   async function handleSubmit() {
-    const nextErrors: RegisterErrors = {};
-    if (!values.fullName.trim()) nextErrors.fullName = 'Enter your full name.';
-    if (!values.username.trim()) nextErrors.username = 'Choose a username.';
-    if (!values.email.trim()) nextErrors.email = 'Enter your email address.';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) nextErrors.email = 'Enter a valid email address.';
-    if (!values.password) nextErrors.password = 'Create a password.';
-    if (!values.confirmPassword) nextErrors.confirmPassword = 'Confirm your password.';
-    else if (values.password !== values.confirmPassword) nextErrors.confirmPassword = 'The passwords do not match.';
+    const nextErrors = validateRegistration(values);
     setErrors(nextErrors);
     setRequestError('');
     if (Object.keys(nextErrors).length) return;
@@ -196,11 +189,11 @@ export function RegisterScreen() {
   return (
     <Page>
       <View style={styles.registerTop}>
-        <Brand />
         <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.backLink}>
           <Feather name="arrow-left" size={18} color={colors.primary} /><Text style={styles.textLink}>Sign in</Text>
         </Pressable>
       </View>
+      <AnimatedRecipeLogo />
       <View style={styles.heading}>
         <Text style={styles.title}>Create your account</Text>
         <Text style={styles.subtitle}>Start building a collection of meals you love.</Text>
@@ -218,7 +211,6 @@ export function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
-  brand: { alignItems: 'flex-start', marginBottom: spacing.xs },
   hero: { minHeight: 178, borderRadius: radii.lg, backgroundColor: colors.selected, padding: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.md, overflow: 'hidden' },
   heroArt: { width: 118, height: 132, alignItems: 'center', justifyContent: 'center' },
   heroSun: { position: 'absolute', top: 8, right: 5, width: 94, height: 94, borderRadius: radii.pill, backgroundColor: colors.accent },
@@ -242,7 +234,7 @@ const styles = StyleSheet.create({
   accountText: { color: colors.muted, fontSize: type.small },
   textLinkButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: spacing.xs },
   textLink: { color: colors.primary, fontWeight: '800', fontSize: type.small },
-  registerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  registerTop: { minHeight: 48, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center' },
   backLink: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: spacing.xs },
   disclaimer: { color: colors.muted, textAlign: 'center', fontSize: type.caption, lineHeight: 18, paddingHorizontal: spacing.sm },
 });

@@ -1,6 +1,6 @@
 import { Link, Redirect, router, useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, Brand, Empty, ErrorState, FavouriteButton, LoadingState, Notice, RecipeCard } from '../components/Shared';
 import { Page } from '../components/Page';
@@ -12,16 +12,18 @@ import { sessionEnded } from './auth/sessionSlice';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { favouriteToggled, favouritesPersistenceSucceeded, loadFavouritesForUser } from './favourites/favouritesSlice';
 import { persistFavourites } from './favourites/favouritesStorage';
-import { defaultHomeCategoryChanged, HomeCategory, loadUserData, recipeViewed, shoppingItemToggled, shoppingRecipeAdded, shoppingRecipeRemoved, userDataPersistenceSucceeded } from './userData/userDataSlice';
-import { persistUserData } from './userData/userDataStorage';
+import { defaultHomeCategoryChanged, HomeCategory, loadUserData, recipeViewed, shoppingItemToggled, shoppingRecipeAdded, shoppingRecipeRemoved } from './userData/userDataSlice';
+import { filterMealsByCategory } from './search/filterMeals';
 
 export function Home() {
   const dispatch = useAppDispatch();
   const [searchText, setSearchText] = useState('');
   const [debouncedText, setDebouncedText] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<HomeCategory>('All');
-  const selectedCategoryByUser = useRef(false);
+  const [categorySelection, setCategorySelection] = useState<{ userId: number | null; category: HomeCategory }>({ userId: null, category: 'All' });
   const userData = useAppSelector((state) => state.userData);
+  const selectedCategory = categorySelection.userId === userData.userId
+    ? categorySelection.category
+    : userData.status === 'ready' ? userData.defaultHomeCategory : 'All';
   const searchTerm = debouncedText.trim();
   const hasVisibleSearch = Boolean(searchText.trim() || searchTerm);
   const isDebouncing = searchText.trim() !== searchTerm;
@@ -30,17 +32,6 @@ export function Home() {
     const timeout = setTimeout(() => setDebouncedText(searchText.trim()), 350);
     return () => clearTimeout(timeout);
   }, [searchText]);
-
-  useEffect(() => {
-    selectedCategoryByUser.current = false;
-    setSelectedCategory('All');
-  }, [userData.userId]);
-
-  useEffect(() => {
-    if (userData.status === 'ready' && !selectedCategoryByUser.current) {
-      setSelectedCategory(userData.defaultHomeCategory);
-    }
-  }, [userData.defaultHomeCategory, userData.status]);
 
   const chicken = useGetMealsByCategoryQuery('Chicken', { skip: hasVisibleSearch });
   const seafood = useGetMealsByCategoryQuery('Seafood', { skip: hasVisibleSearch });
@@ -64,14 +55,14 @@ export function Home() {
   }, [chicken.currentData, seafood.currentData, vegetarian.currentData]);
 
   const sourceItems = searchTerm ? search.currentData ?? [] : browseItems;
-  const items = sourceItems.filter((meal) => selectedCategory === 'All' || meal.category.toLowerCase() === selectedCategory.toLowerCase());
+  const items = filterMealsByCategory(sourceItems, selectedCategory);
   const isLoading = isDebouncing || (searchTerm ? search.isLoading : queries.some((query) => query.isLoading));
   const isError = !isDebouncing && (searchTerm ? search.isError : queries.some((query) => query.isError));
 
   function clearSearchAndCategory() {
     setSearchText('');
     setDebouncedText('');
-    setSelectedCategory('All');
+    setCategorySelection({ userId: userData.userId, category: 'All' });
   }
 
   const retry = () => {
@@ -94,12 +85,12 @@ export function Home() {
         <TextInput value={searchText} onChangeText={setSearchText} returnKeyType="search" placeholder="Search recipes" placeholderTextColor={colors.muted} style={s.searchInput} />
         <Feather name="sliders" size={18} color={colors.muted} />
       </View>
-      {(searchText.length > 0 || selectedCategory !== 'All') && <Pressable accessibilityRole="button" onPress={() => { selectedCategoryByUser.current = true; clearSearchAndCategory(); }} style={s.clearSearch}><Feather name="x-circle" size={16} color={colors.primary}/><Text style={s.clearSearchText}>Clear search and filters</Text></Pressable>}
+      {(searchText.length > 0 || selectedCategory !== 'All') && <Pressable accessibilityRole="button" onPress={clearSearchAndCategory} style={s.clearSearch}><Feather name="x-circle" size={16} color={colors.primary}/><Text style={s.clearSearchText}>Clear search and filters</Text></Pressable>}
       <View style={s.chips}>
         {(['All', ...recipeCategories] as const).map((item) => {
           const selected = item === selectedCategory;
           return (
-            <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => { selectedCategoryByUser.current = true; setSelectedCategory(item); }} style={[s.chip, selected && s.chipSelected]}>
+            <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setCategorySelection({ userId: userData.userId, category: item })} style={[s.chip, selected && s.chipSelected]}>
               <Text style={[s.chipText, selected && s.chipTextSelected]}>{item}</Text>
             </Pressable>
           );
