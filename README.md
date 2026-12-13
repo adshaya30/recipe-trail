@@ -4,20 +4,31 @@ Recipe Trail is a mobile recipe discovery app for IN3210 (assignment index 23401
 
 ## Setup and Android run
 
-Requirements: Node.js 22.13 or newer, npm, Android Studio/Android SDK for a local build, and an Android phone or emulator. Connect a phone with USB debugging enabled and authorize the computer, or start an emulator.
+Install Node.js 22.13+ (22.x), npm, and the Android development tools. Set up an emulator or connect an Android phone with USB debugging enabled and authorize the computer. [Expo Android setup](https://docs.expo.dev/workflow/android-studio-emulator/)
 
 ```sh
-npm install
+git clone https://github.com/adshaya30/recipe-trail.git
+cd recipe-trail
+npm ci
+adb devices
+npx expo run:android --device
+```
+
+The first `run:android` generates the `android/` project from `app.json`, builds the development client, and installs it on the selected device. After installation, start Metro again with the following command when you need to work on the JavaScript or TypeScript code:
+
+```sh
 npx expo start --dev-client
 ```
 
-Open the running project in the installed Recipe Trail development client. For a fresh native Android install or after adding/updating a native package, build and install it with:
+If a Windows build fails in Ninja with a long-path `mkdir` error, use a short checkout path such as `C:\rt`. Install CMake 3.31.6 in Android Studio and set `android.cmakeVersion=3.31.6` in your Gradle user properties. For the ARM64 Android phone used in this project, the build also succeeded with the version passed directly to Gradle. With the generated `android/` directory present, run the following from the project root in PowerShell. [Expo Windows build troubleshooting](https://docs.expo.dev/troubleshooting/windows-long-paths/)
 
-```sh
-npx expo run:android
+```powershell
+cd android
+.\gradlew.bat :app:installDebug "-Pandroid.cmakeVersion=3.31.6" "-PreactNativeArchitectures=arm64-v8a"
+cd ..
+adb reverse tcp:8081 tcp:8081
+npx expo start --dev-client --localhost
 ```
-
-This repository includes an `android/` development-build project. Use the existing native project rather than generating a replacement. A previous local Android build attempt was blocked in `:react-native-worklets:configureCMakeDebug[arm64-v8a]` because Gradle could not snapshot its cached `libfbjni.so` (“not a regular file”). That local cache issue has not been verified as resolved; it is separate from JavaScript checks. If it recurs, capture the current build log and repair the local Gradle cache/toolchain before judging app behavior.
 
 ## Technologies
 
@@ -67,26 +78,21 @@ npx expo lint
 
 The focused tests cover registration validation, favourite reducer behavior (including retaining the photo URL and ignoring toggles during hydration), and local Smart Search category filtering.
 
-## Screenshots to capture
+## Screenshots
 
-There are no captured app screenshots in this checkout. Add actual Android screenshots at these exact paths before submission:
+| Login | Home | Recipe details |
+| --- | --- | --- |
+| ![Sign In screen](screenshots/login.png) | ![Home recipe feed](screenshots/home.png) | ![Recipe details and ingredients](screenshots/recipe-details.png) |
 
-- `screenshots/login.png` — Sign In screen
-- `screenshots/home.png` — Home browse feed
-- `screenshots/recipe-details.png` — a loaded recipe with ingredients
-- `screenshots/favourites.png` — a saved recipe in Favourites
-- `screenshots/smart-search.png` — a text search with category filtering visible
-
-Use screenshots captured from the running app; do not substitute design mockups or generated images.
+| Favourites | Smart Search |
+| --- | --- |
+| ![Saved recipe in Favourites](screenshots/favourites.png) | ![Search results with a category filter](screenshots/smart-search.png) |
 
 ## Key decisions
 
-These are decisions to review and explain in your own words for the assignment:
-
-1. **RTK Query owns recipe request state.** This keeps API loading, failure, caching, and deduplication close to typed endpoints while the rest of Redux holds app state.
-2. **Search category filtering happens on the device.** A chip selection filters the already fetched search results and avoids sending another name-search request.
-3. **Persisted data is scoped by the signed-in user ID.** It prevents one user’s favourites and preferences from appearing in another user’s session.
-4. **Registration is explicitly described as simulated.** This avoids suggesting that `/users/add` creates credentials that DummyJSON login will accept.
+1. I used **RTK Query** because browsing and recipe details need loading, retry, and caching behavior. Keeping those concerns in the API service lets screens focus on rendering and keeps favourites in their own Redux slice.
+2. I made the **category chips filter locally** because TheMealDB already returns a category with each name-search result. After the 350 ms debounce triggers the search, the user can switch categories without making another name-search request.
+3. I scoped **AsyncStorage keys by user ID** so signing in as a different demo user restores that account’s favourites and preferences. I kept the access token in Expo SecureStore.
 
 ## Android smoke test
 
@@ -97,5 +103,3 @@ These are decisions to review and explain in your own words for the assignment:
 5. Add ingredients to Shopping List, toggle an item, revisit the same recipe and add again, and verify the checked state is kept.
 6. Start Guided Cooking, move between steps, finish back at Details, then inspect Profile category preference, recently viewed, and Sign out.
 7. On Sign In and Register, confirm the animated logo moves through the full animation and remains transparent; test show/hide password and invalid form messages.
-
-Device-only checks still needed: real Android API/network behavior, SecureStore session restore after process restart, AsyncStorage persistence after a full restart, and GIF animation in the native development client. The local Gradle CMake/fbjni issue described above may block rebuilding that client.
