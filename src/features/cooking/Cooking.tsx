@@ -1,6 +1,6 @@
 import { Feather } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Page } from '../../components/Page';
 import { ErrorState, LoadingState } from '../../components/Shared';
@@ -19,9 +19,8 @@ export function splitCookingInstructions(instructions: string | null | undefined
 export function Cooking() {
   const { mealId } = useLocalSearchParams<{ mealId: string }>();
   const query = useGetMealByIdQuery(mealId);
-  const [stepIndex, setStepIndex] = useState(0);
-
-  useEffect(() => setStepIndex(0), [mealId]);
+  const [progressState, setProgressState] = useState({ mealId, stepIndex: 0 });
+  const stepIndex = progressState.mealId === mealId ? progressState.stepIndex : 0;
   const steps = useMemo(() => splitCookingInstructions(query.data?.strInstructions), [query.data?.strInstructions]);
 
   if (query.isLoading) return <Page><LoadingState message="Preparing your cooking steps…"/></Page>;
@@ -55,10 +54,10 @@ export function Cooking() {
         <Text style={styles.instructionText}>{steps[safeStepIndex] ?? 'This recipe has no written cooking instructions.'}</Text>
       </View>
       <View style={styles.controls}>
-        <Pressable accessibilityRole="button" accessibilityState={{ disabled: safeStepIndex === 0 }} disabled={safeStepIndex === 0} onPress={() => setStepIndex((index) => Math.max(index - 1, 0))} style={[styles.navigationButton, safeStepIndex === 0 && styles.disabled]}>
+        <Pressable accessibilityRole="button" accessibilityState={{ disabled: safeStepIndex === 0 }} disabled={safeStepIndex === 0} onPress={() => setProgressState({ mealId, stepIndex: Math.max(stepIndex - 1, 0) })} style={[styles.navigationButton, safeStepIndex === 0 && styles.disabled]}>
           <Feather name="arrow-left" size={18} color={colors.text}/><Text style={styles.navigationText}>Back</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" disabled={!stepCount} onPress={() => isLastStep ? router.replace({ pathname: '/(tabs)/(home)/recipe/[mealId]', params: { mealId } }) : setStepIndex((index) => Math.min(index + 1, stepCount - 1))} style={[styles.nextButton, !stepCount && styles.disabled]}>
+        <Pressable accessibilityRole="button" disabled={!stepCount} onPress={() => isLastStep ? router.replace({ pathname: '/(tabs)/(home)/recipe/[mealId]', params: { mealId } }) : setProgressState({ mealId, stepIndex: Math.min(stepIndex + 1, stepCount - 1) })} style={[styles.nextButton, !stepCount && styles.disabled]}>
           <Text style={styles.nextText}>{isLastStep ? 'Finish' : 'Next step'}</Text><Feather name={isLastStep ? 'check' : 'arrow-right'} size={18} color={colors.surface}/>
         </Pressable>
       </View>
