@@ -78,15 +78,21 @@ npx expo lint
 
 The focused tests cover registration validation, favourite reducer behavior (including retaining the photo URL and ignoring toggles during hydration), and local Smart Search category filtering.
 
-## Screenshots
+## App screenshots
 
-| Login | Home | Recipe details |
-| --- | --- | --- |
-| ![Sign In screen](screenshots/login.png) | ![Home recipe feed](screenshots/home.png) | ![Recipe details and ingredients](screenshots/recipe-details.png) |
+These Android screenshots were captured from the running app. Select an image to open the original file.
 
-| Favourites | Smart Search |
-| --- | --- |
-| ![Saved recipe in Favourites](screenshots/favourites.png) | ![Search results with a category filter](screenshots/smart-search.png) |
+<div>
+  <a href="screenshots/login.jpg"><img src="screenshots/login.jpg" width="220" alt="Recipe Trail Sign In screen" /></a>
+  <a href="screenshots/home.jpg"><img src="screenshots/home.jpg" width="220" alt="Recipe Trail Home screen" /></a>
+  <a href="screenshots/recipe-details.jpg"><img src="screenshots/recipe-details.jpg" width="220" alt="Recipe Trail Recipe Details screen" /></a>
+  <a href="screenshots/favourites.jpg"><img src="screenshots/favourites.jpg" width="220" alt="Recipe Trail Favourites screen" /></a>
+  <a href="screenshots/smart-search.jpg"><img src="screenshots/smart-search.jpg" width="220" alt="Recipe Trail Smart Search screen" /></a>
+  <a href="screenshots/guided-cooking.jpg"><img src="screenshots/guided-cooking.jpg" width="220" alt="Recipe Trail Guided Cooking step 7 of 9" /></a>
+  <a href="screenshots/dark-mode.jpg"><img src="screenshots/dark-mode.jpg" width="220" alt="Recipe Trail Home in dark mode" /></a>
+</div>
+
+Files: `screenshots/login.jpg`, `screenshots/home.jpg`, `screenshots/recipe-details.jpg`, `screenshots/favourites.jpg`, `screenshots/smart-search.jpg`, `screenshots/guided-cooking.jpg`, and `screenshots/dark-mode.jpg`.
 
 ## Key decisions
 
